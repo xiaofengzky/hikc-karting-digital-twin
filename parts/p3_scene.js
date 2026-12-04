@@ -109,9 +109,10 @@ void main(){
 }`;
 
 function initScene() {
+  const isMob = innerWidth <= 820 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   const app = document.getElementById('app');
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.85));
+  renderer = new THREE.WebGLRenderer({ antialias: !isMob, powerPreference: 'high-performance', stencil: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, isMob ? 1.5 : 1.85));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -140,7 +141,8 @@ function initScene() {
   // 太阳光
   sunLight = new THREE.DirectionalLight(0xfff2dd, 2.6);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(3072, 3072);
+  const smSize = (innerWidth <= 820 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(smSize, smSize);
   const sc = sunLight.shadow.camera;
   sc.left = -520; sc.right = 520; sc.top = 520; sc.bottom = -520;
   sc.near = 1; sc.far = 1600;

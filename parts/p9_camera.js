@@ -20,34 +20,88 @@ const CAM = {
 
 function initCamera() {
   const dom = renderer.domElement;
+  const activePtrs = new Map();
+  let pinchDist = 0, pinchMid = null;
 
   const down = (e) => {
-    CAM.dragging = true;
-    CAM.lastX = e.clientX; CAM.lastY = e.clientY;
-    dom.style.cursor = 'grabbing';
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 1) {
+      CAM.dragging = true;
+      CAM.lastX = e.clientX; CAM.lastY = e.clientY;
+      dom.style.cursor = 'grabbing';
+    } else if (activePtrs.size === 2) {
+      CAM.dragging = false;
+      const pts = [...activePtrs.values()];
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
   };
   const move = (e) => {
+    if (!activePtrs.has(e.pointerId)) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 双指捏合缩放 + 双指平移（手机端不误触发单指旋转）
+    if (activePtrs.size === 2) {
+      const pts = [...activePtrs.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (CAM.mode !== 'orbit' && CAM.mode !== 'fly') setCamMode('orbit', false);
+      if (pinchDist > 4) {
+        const scale = pinchDist / Math.max(d, 4);
+        if (CAM.mode === 'fly') {
+          const f = camera.getWorldDirection(new THREE.Vector3());
+          CAM.pos.addScaledVector(f, (d - pinchDist) * 0.35);
+        } else {
+          CAM.radius = clamp(CAM.radius * scale, 40, 1400);
+        }
+      }
+      if (pinchMid && CAM.mode === 'orbit') {
+        const mx = mid.x - pinchMid.x, my = mid.y - pinchMid.y;
+        const panK = CAM.radius * 0.0014;
+        const fwd = new THREE.Vector3(-Math.sin(CAM.theta), 0, -Math.cos(CAM.theta));
+        const right = new THREE.Vector3(Math.cos(CAM.theta), 0, -Math.sin(CAM.theta));
+        CAM.center.addScaledVector(right, -mx * panK);
+        CAM.center.addScaledVector(fwd, my * panK);
+        CAM.center.x = clamp(CAM.center.x, -260, 260);
+        CAM.center.z = clamp(CAM.center.z, -240, 260);
+      }
+      pinchDist = d;
+      pinchMid = mid;
+      return;
+    }
+
     if (!CAM.dragging) return;
     const dx = e.clientX - CAM.lastX, dy = e.clientY - CAM.lastY;
     CAM.lastX = e.clientX; CAM.lastY = e.clientY;
     if (CAM.mode === 'fly') {
-      CAM.yaw -= dx * 0.0032;
-      CAM.pitch = clamp(CAM.pitch - dy * 0.0028, -1.35, 1.25);
+      CAM.yaw -= dx * 0.0036;
+      CAM.pitch = clamp(CAM.pitch - dy * 0.0032, -1.35, 1.25);
     } else if (CAM.mode === 'orbit') {
-      CAM.theta -= dx * 0.0055;
-      CAM.phi = clamp(CAM.phi + dy * 0.0042, 0.06, 1.45);
+      CAM.theta -= dx * 0.0058;
+      CAM.phi = clamp(CAM.phi + dy * 0.0046, 0.06, 1.45);
     } else {
-      // 预设/巡游模式下拖拽转自由
       setCamMode('orbit', false);
-      CAM.theta -= dx * 0.0055;
-      CAM.phi = clamp(CAM.phi + dy * 0.0042, 0.06, 1.45);
+      CAM.theta -= dx * 0.0058;
+      CAM.phi = clamp(CAM.phi + dy * 0.0046, 0.06, 1.45);
     }
   };
-  const up = () => { CAM.dragging = false; dom.style.cursor = 'grab'; };
+  const up = (e) => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size === 1) {
+      const p = [...activePtrs.values()][0];
+      CAM.lastX = p.x; CAM.lastY = p.y;
+      CAM.dragging = true;
+    } else if (activePtrs.size === 0) {
+      CAM.dragging = false;
+      dom.style.cursor = 'grab';
+    }
+    pinchDist = 0; pinchMid = null;
+  };
 
   dom.addEventListener('pointerdown', down);
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
   dom.style.cursor = 'grab';
 
   dom.addEventListener('wheel', (e) => {
@@ -56,28 +110,12 @@ function initCamera() {
       const f = camera.getWorldDirection(new THREE.Vector3());
       CAM.pos.addScaledVector(f, -Math.sign(e.deltaY) * 14);
     } else {
-      CAM.radius = clamp(CAM.radius * (1 + Math.sign(e.deltaY) * 0.11), 45, 1500);
+      CAM.radius = clamp(CAM.radius * (1 + Math.sign(e.deltaY) * 0.11), 40, 1400);
     }
   }, { passive: false });
 
-  // 触摸
-  let touchDist = 0;
-  dom.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      touchDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY);
-    }
-  }, { passive: true });
-  dom.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 2) {
-      const d = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY);
-      CAM.radius = clamp(CAM.radius * (1 - (d - touchDist) * 0.0035), 45, 1500);
-      touchDist = d;
-    }
-  }, { passive: true });
+  // 阻止手机浏览器双指缩放页面与下拉回弹
+  dom.addEventListener('touchmove', (e) => { if (e.touches.length >= 1) e.preventDefault(); }, { passive: false });
 
   addEventListener('keydown', (e) => {
     CAM.keys[e.code] = true;
@@ -102,7 +140,9 @@ function presetView(name) {
   switch (name) {
     case 'orbit':
       CAM.center.set(0, 2, 0);
-      CAM.radius = 218; CAM.theta = 0.98; CAM.phi = 0.76;
+      CAM.radius = innerWidth <= 820 ? 295 : 218;
+      CAM.theta = 0.98;
+      CAM.phi = innerWidth <= 820 ? 0.62 : 0.76;
       return { spin: true };
     case 't1': {
       const c = C[0];
@@ -197,7 +237,9 @@ function updateCamera(dt) {
       camera.position.copy(CAM.pos);
       camera.up.set(0, 1, 0);
       camera.lookAt(CAM.look);
-      camera.rotateZ(RUNNER.roll * 0.42);
+      // 融合真实 CAD 弯道横坡倾角与过弯动态侧倾
+      const bankRoll = Math.atan(RUNNER.camber || 0);
+      camera.rotateZ(RUNNER.roll * 0.38 - bankRoll * 1.15);
       return;
     }
   } else if (CAM.mode === 'fly') {

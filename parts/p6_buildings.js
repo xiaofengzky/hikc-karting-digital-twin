@@ -135,15 +135,15 @@ function buildPitBuilding() {
   const s0 = 34;
   const t = trackAt(s0);
   const a = Math.atan2(t.t.z, t.t.x);
-  const p = t.p.clone().addScaledVector(t.nrm, (t.hw + 49));
-  const gy = terrainHeight(p.x, p.z);
+  const p = t.p.clone().addScaledVector(t.nrm, (t.hw + 43));
+  const gy = t.p.y + t.camber * t.hw + 0.06;
   const g = new THREE.Group();
   g.position.set(p.x, gy, p.z);
   g.rotation.y = -a;
 
   const LEN = 86;
-  // 主体
-  addBox(g, LEN, 5.4, 13, MAT.concrete, 0, 0, 0);
+  // 主体基座向下延伸 0.45m 嵌入水泥广场，一层门与二层标高保持原设计
+  addBox(g, LEN, 5.85, 13, MAT.concrete, 0, -0.45, 0);
   // 二层观景平台 / 售票区（朝向赛道一侧敞开）
   addBox(g, LEN, 0.35, 12, MAT.offwhite, 0, 5.4, 0.5);
   for (let i = 0; i < 9; i++) {
@@ -206,33 +206,49 @@ function buildPitBuilding() {
   return g;
 }
 
-/* ---- 围场 / 帐篷 / 集装箱 ---- */
+/* ---- 围场 / 切缝浅灰水泥广场 / 帐篷与集装箱（移至 P 房后侧，还原实拍开阔广场） ---- */
 function buildPaddock() {
-  // 沿赛道生成条带，跟随中心线弯曲，内缘直抵路肩
-  const S0 = -24, S1 = 66, STEP = 2;
-  const pos = [], idx = [];
-  const nrmOut = 41;
+  const S0 = -30, S1 = 72, STEP = 2;
+  const pos = [], uv = [], idx = [];
+  const nrmOut = 44;
   let vi = 0;
   for (let s = S0; s <= S1; s += STEP) {
     const t = trackAt(s);
     const A = t.p.clone().addScaledVector(t.nrm, t.hw + 0.12);
     const B = t.p.clone().addScaledVector(t.nrm, nrmOut);
-    pos.push(A.x, A.y + 0.07, A.z, B.x, B.y + 0.07, B.z);
+    const yEdge = t.p.y + t.camber * t.hw + 0.064;
+    pos.push(A.x, yEdge, A.z, B.x, yEdge, B.z);
+    uv.push(0, (s - S0) / 4.0, (nrmOut - t.hw) / 4.0, (s - S0) / 4.0);
     if (vi > 0) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
     vi += 2;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x676b72, roughness: 0.93, side: THREE.DoubleSide });
+  faceUp(geo);
+  // 实拍浅灰切缝水泥地贴图
+  const { c: pc, x: pg } = cv(256, 256);
+  pg.fillStyle = '#c2c6ca'; pg.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    const v = 180 + Math.floor(srnd() * 26);
+    pg.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+    pg.fillRect(srnd() * 256, srnd() * 256, 4, 4);
+  }
+  pg.fillStyle = '#8b9096';
+  pg.fillRect(0, 0, 256, 3); pg.fillRect(0, 0, 3, 256);
+  const padMat = new THREE.MeshStandardMaterial({
+    map: tex(pc, 1, 1, 8), roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide
+  });
   const pad = new THREE.Mesh(geo, padMat);
   pad.receiveShadow = true;
   scene.add(pad);
 
-  const f = trackFrame(22, 24);
+  // 帐篷与集装箱移至 P 房后侧，保持 P 房前方大水泥广场通透开阔
+  const f = trackFrame(24, 58);
   const g = new THREE.Group();
-  g.position.set(f.p.x, f.p.y + 0.07, f.p.z);
+  const gyBack = terrainHeight(f.p.x, f.p.z);
+  g.position.set(f.p.x, gyBack, f.p.z);
   g.rotation.y = f.ry;
 
   // 帐篷
@@ -482,9 +498,10 @@ function mergeGeoList(list) {
 
 function buildKarts() {
   const N = 18;
-  const F = trackFrame(22, 6 + 23);
-  // 水泥区表面高度（地形已被压到 -0.18，不能再用 terrainHeight）
-  const gy = trackAt(22).p.y + 0.09;
+  const F = trackFrame(22, 6 + 21);
+  const t22 = trackAt(22);
+  // 贴合新版浅灰水泥广场高度
+  const gy = t22.p.y + t22.camber * t22.hw + 0.075;
 
   const gBody = decodeKartMesh(KART_MESH.body);
   const gWheel = decodeKartMesh(KART_MESH.wheels);
@@ -543,6 +560,9 @@ const RUNNER = {
   prevDir: new THREE.Vector3(1, 0, 0),
   speed: 17,
   roll: 0,
+  camber: 0,
+  s: 0,
+  y: 0,
   ready: false
 };
 function buildRunnerKart(gBody, gWheel) {
@@ -554,7 +574,8 @@ function buildRunnerKart(gBody, gWheel) {
     color: 0x1c1e22, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide
   }));
   g.add(body, wheel, makeKartLivery());
-  g.position.y = 0.02;
+  g.rotation.order = 'YXZ';
+  g.position.y = 0.08;
   scene.add(g);
   runnerKart = g;
 
@@ -564,41 +585,60 @@ function buildRunnerKart(gBody, gWheel) {
     last = now;
     runnerS = (runnerS + dt * RUNNER.speed) % TRACK.L;
     const t = trackAt(runnerS);
-    runnerKart.position.set(t.p.x, t.p.y + 0.02, t.p.z);
-    runnerKart.rotation.y = -Math.atan2(t.t.z, t.t.x) + Math.PI;   // 模型车头朝 -x，补 180°
+    runnerKart.position.set(t.p.x, t.p.y + 0.08, t.p.z);
+    // 跟随真实 CAD 纵坡俯仰与 -4%~+4% 横坡侧倾
+    runnerKart.rotation.y = -Math.atan2(t.t.z, t.t.x) + Math.PI;
+    runnerKart.rotation.z = Math.atan(t.dy);
+    runnerKart.rotation.x = Math.atan(t.camber);
 
-    // 供跟车视角使用：位置 / 前进方向 / 过弯侧倾
     RUNNER.prevDir.copy(RUNNER.dir);
-    RUNNER.dir.set(t.t.x, 0, t.t.z).normalize();
+    RUNNER.dir.set(t.t.x, t.dy, t.t.z).normalize();
     RUNNER.pos.copy(runnerKart.position);
+    RUNNER.camber = t.camber;
+    RUNNER.s = runnerS;
+    RUNNER.y = t.p.y;
     const crossY = RUNNER.prevDir.x * RUNNER.dir.z - RUNNER.prevDir.z * RUNNER.dir.x;
-    RUNNER.roll += ((-crossY * 26) - RUNNER.roll) * Math.min(dt * 6, 1);
-    RUNNER.roll = clamp(RUNNER.roll, -0.30, 0.30);
+    RUNNER.roll += ((-crossY * 22) - RUNNER.roll) * Math.min(dt * 6, 1);
+    RUNNER.roll = clamp(RUNNER.roll, -0.26, 0.26);
     RUNNER.ready = true;
 
     requestAnimationFrame(step);
   })(last);
 }
 
-/* ---- 蓝白隔离墩（赛道内侧，照片同款） ---- */
+/* ---- 实拍风 P 区黑胶防撞软墙 + 蓝白水马隔离墩（全贴地无浮空） ---- */
 function buildBarriers() {
-  const geo = new THREE.BoxGeometry(1.25, 0.62, 0.42);
+  const geo = new THREE.BoxGeometry(1.25, 0.68, 0.48);
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.78 });
   const blue = new THREE.MeshStandardMaterial({ color: 0x1b46c4, roughness: 0.62 });
   const white = new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.62 });
-  const list = [];
-  for (let s = -36; s < 96; s += 1.34) {
-    if (s > 6 && s < 46) continue;    // 维修区出口：隔离墩在此断开
+  const blackList = [], bwList = [];
+  for (let s = -42; s < 96; s += 1.30) {
+    if (s > 10 && s < 44) continue;    // 维修区出口留口
     const t = trackAt(s);
-    const p = t.p.clone().addScaledVector(t.nrm, (t.hw + 1.5));
-    list.push([p.x, terrainHeight(p.x, p.z), p.z, -Math.atan2(t.t.z, t.t.x)]);
+    const p = t.p.clone().addScaledVector(t.nrm, t.hw + 2.2);
+    const yBase = t.p.y + t.camber * t.hw + 0.04;
+    const ry = -Math.atan2(t.t.z, t.t.x);
+    if (s >= -36 && s <= 6) {
+      blackList.push([p.x, yBase, p.z, ry]);  // P 区主直道黑色软防撞墙
+    } else {
+      bwList.push([p.x, yBase, p.z, ry]);     // 蓝白水马过渡段
+    }
   }
-  const nb = Math.ceil(list.length / 2), nw = Math.floor(list.length / 2);
-  const mb = instanced(geo, blue, nb), mw = instanced(geo, white, nw);
+  if (blackList.length) {
+    const mk = instanced(new THREE.BoxGeometry(1.30, 0.92, 0.56), blackMat, blackList.length);
+    blackList.forEach((p, i) => setInst(mk, i, p[0], p[1] + 0.40, p[2], p[3]));
+    mk.instanceMatrix.needsUpdate = true;
+    scene.add(mk);
+  }
+  const nb = Math.ceil(bwList.length / 2), nw = Math.floor(bwList.length / 2);
+  const mb = instanced(geo, blue, Math.max(1, nb)), mw = instanced(geo, white, Math.max(1, nw));
   let a = 0, b = 0;
-  list.forEach((p, i) => {
-    if (i % 2 === 0) setInst(mb, a++, p[0], p[1] + 0.31, p[2], p[3]);
-    else setInst(mw, b++, p[0], p[1] + 0.31, p[2], p[3]);
+  bwList.forEach((p, i) => {
+    if (i % 2 === 0) setInst(mb, a++, p[0], p[1] + 0.30, p[2], p[3]);
+    else setInst(mw, b++, p[0], p[1] + 0.30, p[2], p[3]);
   });
+  mb.count = a; mw.count = b;
   mb.instanceMatrix.needsUpdate = true; mw.instanceMatrix.needsUpdate = true;
   scene.add(mb, mw);
 }

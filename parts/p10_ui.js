@@ -109,6 +109,16 @@ function drawMinimap() {
   mmCtx.clearRect(0, 0, W, H);
   mmCtx.drawImage(mmBase, 0, 0);
 
+  // 行驶卡丁车蓝点
+  if (typeof RUNNER !== 'undefined' && RUNNER.ready) {
+    const kx = RUNNER.pos.x * mmScale + mmOx;
+    const kz = RUNNER.pos.z * mmScale + mmOz;
+    mmCtx.fillStyle = '#0a84ff';
+    mmCtx.beginPath();
+    mmCtx.arc(clamp(kx, 4, W - 4), clamp(kz, 4, H - 4), 3.2, 0, TAU);
+    mmCtx.fill();
+  }
+
   // 相机
   const cx = camera.position.x * mmScale + mmOx;
   const cz = camera.position.z * mmScale + mmOz;
@@ -184,6 +194,8 @@ function initUI() {
   });
 
   const panel = document.getElementById('panel');
+  // 手机竖屏默认收起环境面板，进页面直接看全屏 3D 赛道
+  if (innerWidth <= 820) panel.classList.add('collapsed');
   document.getElementById('collapse').addEventListener('click', () => panel.classList.add('collapsed'));
   document.getElementById('toggle').addEventListener('click', () => panel.classList.remove('collapsed'));
   document.getElementById('infoX').addEventListener('click', () =>
@@ -239,7 +251,27 @@ function updateUI(dt) {
   document.getElementById('depthTxt').textContent = (S.wet > 0.65 ? (S.wet - 0.65) * 22 : 0).toFixed(1) + ' mm';
 
   const mmS = document.getElementById('mmS');
-  if (mmS) mmS.textContent = Math.round(CAM.mode === 'lap' ? CAM.lapS : 0) + ' m';
+  const liveS = CAM.mode === 'lap' ? CAM.lapS : ((typeof RUNNER !== 'undefined' && RUNNER.ready) ? RUNNER.s : 0);
+  if (mmS) mmS.textContent = Math.round(liveS) + ' m';
+  const elE = document.getElementById('elevTxt');
+  const elC = document.getElementById('camberTxt');
+  if (elE && elC && TRACK.N_ > 0) {
+    const lt = trackAt(liveS);
+    const absH = 25.71 + (lt.p.y + 1.0);
+    elE.textContent = absH.toFixed(2) + ' m';
+    const pct = lt.camber * 100;
+    const dir = Math.abs(pct) < 0.15 ? '平坡' : (pct > 0 ? '右倾' : '左倾');
+    const pctStr = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+    elC.textContent = pctStr + ' ' + dir;
+    elC.style.color = Math.abs(pct) >= 3.2 ? '#ffb300' : '#e8eaee';
+    const bElev = document.getElementById('bElev');
+    const bCam = document.getElementById('bCam');
+    if (bElev) bElev.innerHTML = absH.toFixed(2) + '<small>m</small>';
+    if (bCam) {
+      bCam.innerHTML = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '<small>%</small>';
+      bCam.style.color = Math.abs(pct) >= 3.2 ? '#ffb300' : '#e8eaee';
+    }
+  }
 
   const t4 = document.getElementById('timeRange');
   if (document.activeElement !== t4) t4.value = S.time;

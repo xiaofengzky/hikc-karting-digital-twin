@@ -35,11 +35,15 @@ function buildFences() {
     const t = trackAt(s);
     const ry = -Math.atan2(t.t.z, t.t.x);
     for (const side of [-1, 1]) {
-      // 维修区出口：主直道靠 P 房一侧留出通往赛道的开口
-      if (side > 0 && s > 6 && s < 46) continue;
-      const off = t.hw + 4.6;
+      // 主直道靠 P 房一侧（维修区广场与出口段）不设铁丝围栏
+      if (side > 0 && (s < 72 || s > TRACK.L - 60)) continue;
+      const edgeW = side > 0 ? (t.kerbP + t.apronP) : (t.kerbN + t.apronN);
+      const off = Math.max(t.hw + 4.8, t.hw + edgeW + 2.4);
       const p = t.p.clone().addScaledVector(t.nrm, side * off);
-      const gy = terrainHeight(p.x, p.z);
+      // 避开内场对向赛道与缓冲带
+      const near = nearestTrackPoint(p.x, p.z);
+      if (near && near.d < near.hw + Math.max(TRACK.KP[near.i] + TRACK.AP[near.i], TRACK.KN[near.i] + TRACK.AN[near.i]) + 1.8) continue;
+      const gy = groundY(p.x, p.z);
       setInst(fencePosts, pi++, p.x, gy + 0.67, p.z, ry);
       for (let lvl = 0; lvl < 2; lvl++)
         setInst(fenceRails, ri++, p.x, gy + 0.55 + lvl * 0.62, p.z, ry);
@@ -55,22 +59,29 @@ function buildTyres() {
   const geo = new THREE.TorusGeometry(0.28, 0.13, 6, 14);
   const mat = new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.92, metalness: 0.0 });
   const list = [];
+  const stacks = [];
   const corners = TRACK_DATA.corners;
   for (const c of corners) {
-    const span = clamp(c.r * 1.0, 12, 24);
-    const out = c.side > 0 ? -1 : 1;
-    for (let s = c.s - span; s <= c.s + span; s += 1.18) {
+    const span = clamp(c.r * 0.9, 10, 22);
+    const out = c.side > 0 ? 1 : -1;
+    for (let s = c.s - span; s <= c.s + span; s += 1.25) {
       const t = trackAt(s);
-      const p = t.p.clone().addScaledVector(t.nrm, out * (t.hw + 5.6));
-      const gy = terrainHeight(p.x, p.z);
-      const layers = 3;
-      for (let l = 0; l < layers; l++)
+      const edgeW = out > 0 ? (t.kerbP + t.apronP) : (t.kerbN + t.apronN);
+      const p = t.p.clone().addScaledVector(t.nrm, out * Math.max(t.hw + 5.2, t.hw + edgeW + 2.6));
+      const near = nearestTrackPoint(p.x, p.z);
+      if (near && near.d < near.hw + Math.max(TRACK.KP[near.i] + TRACK.AP[near.i], TRACK.KN[near.i] + TRACK.AN[near.i]) + 2.1) continue;
+      // 防止相邻弯道的两排轮胎墙交叉重叠
+      if (stacks.some(q => (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2 < 1.32)) continue;
+      stacks.push([p.x, p.z]);
+      const gy = groundY(p.x, p.z);
+      for (let l = 0; l < 3; l++)
         list.push([p.x, gy + 0.16 + l * 0.255, p.z]);
     }
   }
   tyreMeshCount = list.length;
-  tyreWall = instanced(geo, mat, tyreMeshCount);
-  list.forEach((p, i) => setInst(tyreWall, i, p[0], p[1], p[2], sr(0, 3.14) * 0, 1, 1, 1, Math.PI / 2 + 0.05, 0));
+  tyreWall = instanced(geo, mat, Math.max(1, tyreMeshCount));
+  list.forEach((p, i) => setInst(tyreWall, i, p[0], p[1], p[2], 0, 1, 1, 1, Math.PI / 2 + 0.05, 0));
+  tyreWall.count = tyreMeshCount;
   tyreWall.instanceMatrix.needsUpdate = true;
   scene.add(tyreWall);
 }
@@ -108,58 +119,99 @@ function buildCornerSigns() {
   });
 }
 
-/* 广告横幅（沿主直道护栏） */
+/* CAD 施工图 11 处裁判站（移除旧版浮空广告横幅，还原实拍干净的 P 区视野） */
 function buildBanners() {
-  const texts = ['HIKC', 'VEGA', 'MYLAPS', 'ROK CUP', '湖北国际卡丁车', 'CKC', '孝感'];
-  const cols = ['#e10600', '#0b1f3a', '#111111', '#00a3e0', '#c1121f', '#f0a500', '#1d3c34'];
-  const matBase = new THREE.MeshStandardMaterial({ roughness: 0.72, side: THREE.FrontSide });
-  let n = 0;
-  for (let s = -44; s < 92; s += 10) {
-    if (s > 4 && s < 48) continue;   // 维修区出口不设广告牌
-    const t = trackAt(s);
-    const p = t.p.clone().addScaledVector(t.nrm, (t.hw + 3.4));
-    const gy = terrainHeight(p.x, p.z);
-    const k = n % texts.length;
-    const m = matBase.clone();
-    m.map = tex(bannerTexture(texts[k], cols[k], '#ffffff'), 1, 1, 8);
-    const g1 = new THREE.PlaneGeometry(10.4, 1.15);
-    const b = new THREE.Mesh(g1, m);
-    b.position.set(p.x, gy + 1.15, p.z);
-    b.rotation.y = -Math.atan2(t.t.z, t.t.x);
-    scene.add(b);
-    const b2 = new THREE.Mesh(g1, m);
-    b2.position.copy(b.position);
-    b2.position.x -= Math.sin(b.rotation.y) * 0.02;
-    b2.position.z -= Math.cos(b.rotation.y) * 0.02;
-    b2.rotation.y = b.rotation.y + Math.PI;
-    scene.add(b2);
-    n++;
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.85 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a2e36, roughness: 0.55, metalness: 0.5 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xf0f3f7, roughness: 0.65 });
+  const marshalS = [88, 205, 315, 385, 465, 565, 670, 815, 915, 1005, 1135];
+  for (const sv of marshalS) {
+    const t = trackAt(sv);
+    const ry = -Math.atan2(t.t.z, t.t.x);
+    let placed = false;
+    for (const side of [1, -1]) {
+      for (const extra of [8.0, 10.0, 12.0]) {
+        const edgeW = side > 0 ? (t.kerbP + t.apronP) : (t.kerbN + t.apronN);
+        const p = t.p.clone().addScaledVector(t.nrm, side * (t.hw + edgeW + extra - 4.0));
+        const near = nearestTrackPoint(p.x, p.z);
+        if (near && near.d < near.hw + Math.max(TRACK.KP[near.i] + TRACK.AP[near.i], TRACK.KN[near.i] + TRACK.AN[near.i]) + 2.8) continue;
+        const gy = groundY(p.x, p.z) - 0.1;
+        const g = new THREE.Group();
+        g.position.set(p.x, gy, p.z);
+        g.rotation.y = ry;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 1.9), baseMat);
+        b.position.y = 0.22; b.castShadow = true; b.receiveShadow = true; g.add(b);
+        const r = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 2.2), roofMat);
+        r.position.y = 2.45; r.castShadow = true; g.add(r);
+        for (const dx of [-0.82, 0.82]) for (const dz of [-0.82, 0.82]) {
+          const pl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.2, 0.07), poleMat);
+          pl.position.set(dx, 1.35, dz); g.add(pl);
+        }
+        scene.add(g);
+        placed = true;
+        break;
+      }
+      if (placed) break;
+    }
   }
 }
 
-/* 高杆灯 */
+/* 高杆灯（12 根：实拍同款黄色 CKC 防撞软包底座 + 双面黄竖旗 + 16m 杆 + 环形灯盘） */
 const floodLights = [];
 function buildFloodLights() {
-  const spots = [[-96, 96], [30, 104], [136, 66], [150, -22], [40, -92], [-118, -40], [-90, 40], [70, 46]];
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x8d949b, roughness: 0.5, metalness: 0.65 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.48, metalness: 0.65 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xe6cb30, roughness: 0.68, metalness: 0.05 });
   const headMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2d33, roughness: 0.6, metalness: 0.5,
+    color: 0xd8dee6, roughness: 0.4, metalness: 0.5,
     emissive: 0x000000
   });
-  spots.forEach(([x, z]) => {
-    const gy = terrainHeight(x, z);
+  const { c: fc, x: fg } = cv(128, 256);
+  fg.fillStyle = '#e0cc38'; fg.fillRect(0, 0, 128, 204);
+  fg.fillStyle = '#e4e8ec'; fg.fillRect(0, 204, 128, 52);
+  fg.fillStyle = '#1c2642'; fg.font = 'bold 34px sans-serif'; fg.textAlign = 'center';
+  fg.fillText('HIKC', 64, 92); fg.fillText('CKC', 64, 146);
+  const flagMat = new THREE.MeshStandardMaterial({ map: tex(fc, 1, 1, 4), roughness: 0.72, side: THREE.DoubleSide });
+
+  const placed = [];
+  const N_LAMPS = 12;
+  for (let k = 0; k < N_LAMPS; k++) {
+    const sv = (k + 0.35) * (TRACK.L / N_LAMPS);
+    const t = trackAt(sv);
+    let ox = null, oz = null;
+    for (const sg of [1, -1]) {
+      for (let extra = 7; extra <= 36; extra += 2) {
+        const edgeW = sg > 0 ? (t.kerbP + t.apronP) : (t.kerbN + t.apronN);
+        const p = t.p.clone().addScaledVector(t.nrm, sg * (t.hw + edgeW + extra - 2));
+        const near = nearestTrackPoint(p.x, p.z);
+        if (near && near.d < near.hw + Math.max(TRACK.KP[near.i] + TRACK.AP[near.i], TRACK.KN[near.i] + TRACK.AN[near.i]) + 2.6) continue;
+        if (p.z > 68 && p.z < 120 && p.x > -85 && p.x < 45) continue; // 避开 P 房广场
+        if (placed.some(q => Math.hypot(q[0] - p.x, q[1] - p.z) < 34)) continue;
+        ox = p.x; oz = p.z; break;
+      }
+      if (ox !== null) break;
+    }
+    if (ox === null) continue;
+    placed.push([ox, oz]);
+    const gy = groundY(ox, oz) - 0.16;
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 20, 8), poleMat);
-    pole.position.y = 10; pole.castShadow = true;
-    g.add(pole);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, 0.28), poleMat);
-    arm.position.set(0.9, 19.6, 0); g.add(arm);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 1.5), headMat.clone());
-    head.position.set(2.2, 19.3, 0); g.add(head);
-    g.position.set(x, gy, z);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 1.55, 14), padMat);
+    pad.position.y = 0.775; pad.castShadow = true; pad.receiveShadow = true; g.add(pad);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 16.0, 10), poleMat);
+    pole.position.y = 8.0; pole.castShadow = true; g.add(pole);
+    for (const fs of [-1, 1]) {
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.65), flagMat);
+      fl.position.set(0.48 * fs, 3.15, 0);
+      g.add(fl);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.03, 0.13, 8, 24), headMat.clone());
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 16.05;
+    g.add(ring);
+    g.position.set(ox, gy, oz);
+    g.rotation.y = -Math.atan2(t.t.z, t.t.x);
     scene.add(g);
-    floodLights.push(head);
-  });
+    floodLights.push(ring);
+  }
 }
 
 /* ---- 发车门架：单侧大立柱 + 悬挑桁架横梁（对照实景图） ---- */
@@ -202,7 +254,7 @@ function buildStartGantry() {
   const chars = '湖北国际卡丁车赛车场'.split('');
   chars.forEach((ch, i) => vg.fillText(ch, 152, 110 + i * 122));
   vg.fillStyle = '#f2c200'; vg.font = 'bold 64px sans-serif';
-  vg.fillText('HKC', 152, 1400 - 44);
+  vg.fillText('HIKC', 152, 1400 - 44);
   const vMat = new THREE.MeshStandardMaterial({ map: tex(vc, 1, 1, 8), roughness: 0.55 });
   for (const zz of [0.73, -0.73]) {
     const f = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 9.6), vMat);
@@ -252,7 +304,7 @@ function buildStartGantry() {
   hg.fillStyle = '#ffffff';
   hg.font = 'bold 86px sans-serif';
   hg.textAlign = 'center'; hg.textBaseline = 'middle';
-  hg.fillText('HKC', 430, 76);
+  hg.fillText('HIKC', 430, 76);
   hg.font = 'bold 44px sans-serif';
   hg.fillText('湖北国际卡丁车赛车场', 900, 58);
   hg.font = 'bold 22px sans-serif';
@@ -297,13 +349,13 @@ function buildStartGantry() {
   box.position.set(beamCX + 1.0, boxCY, 0);
   box.castShadow = true;
   grp.add(box);
-  // 发车灯：纯色面片，朝**东面**（车出最后一个弯驶来时看到的那一面）
+  // 5 颗发车倒计时红灯（与实拍/AC Mod 一致）
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, side: THREE.DoubleSide });
-  const lampGeo = new THREE.CircleGeometry(0.24, 16);
-  for (let i = 0; i < 4; i++) {
+  const lampGeo = new THREE.CircleGeometry(0.20, 16);
+  for (let i = 0; i < 5; i++) {
     for (const zz of [0.33, -0.33]) {
       const l = new THREE.Mesh(lampGeo, lampMat);
-      l.position.set(beamCX + 0.10 + i * 0.60, boxCY, zz);
+      l.position.set(beamCX - 0.04 + i * 0.52, boxCY, zz);
       grp.add(l);
     }
   }
