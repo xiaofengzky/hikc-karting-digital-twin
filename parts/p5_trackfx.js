@@ -165,12 +165,14 @@ function buildFloodLights() {
     color: 0xd8dee6, roughness: 0.4, metalness: 0.5,
     emissive: 0x000000
   });
-  const { c: fc, x: fg } = cv(128, 256);
-  fg.fillStyle = '#e0cc38'; fg.fillRect(0, 0, 128, 204);
-  fg.fillStyle = '#e4e8ec'; fg.fillRect(0, 204, 128, 52);
-  fg.fillStyle = '#1c2642'; fg.font = 'bold 34px sans-serif'; fg.textAlign = 'center';
-  fg.fillText('HIKC', 64, 92); fg.fillText('CKC', 64, 146);
-  const flagMat = new THREE.MeshStandardMaterial({ map: tex(fc, 1, 1, 4), roughness: 0.72, side: THREE.DoubleSide });
+  const flagMat = (typeof HIKC_GANTRY_URI !== 'undefined' && HIKC_GANTRY_URI.flag)
+    ? new THREE.MeshStandardMaterial({ map: new THREE.TextureLoader().load(HIKC_GANTRY_URI.flag), roughness: 0.72, side: THREE.DoubleSide })
+    : (() => {
+        const { c: fc, x: fg } = cv(128, 256);
+        fg.fillStyle = '#e0cc38'; fg.fillRect(0, 0, 128, 204);
+        fg.fillStyle = '#e4e8ec'; fg.fillRect(0, 204, 128, 52);
+        return new THREE.MeshStandardMaterial({ map: tex(fc, 1, 1, 4), roughness: 0.72, side: THREE.DoubleSide });
+      })();
 
   const placed = [];
   const N_LAMPS = 12;
@@ -244,79 +246,49 @@ function buildStartGantry() {
   col.castShadow = true;
   grp.add(col);
 
-  const { c: vc, x: vg } = cv(256, 1400);
-  vg.fillStyle = '#1b3a6b'; vg.fillRect(0, 0, 256, 1400);
-  vg.fillStyle = '#f2c200';
-  vg.fillRect(18, 0, 26, 1400);
-  vg.fillStyle = '#ffffff';
-  vg.font = 'bold 108px sans-serif';
-  vg.textAlign = 'center'; vg.textBaseline = 'middle';
-  const chars = '湖北国际卡丁车赛车场'.split('');
-  chars.forEach((ch, i) => vg.fillText(ch, 152, 110 + i * 122));
-  vg.fillStyle = '#f2c200'; vg.font = 'bold 64px sans-serif';
-  vg.fillText('HIKC', 152, 1400 - 44);
-  const vMat = new THREE.MeshStandardMaterial({ map: tex(vc, 1, 1, 8), roughness: 0.55 });
+  const vTex = new THREE.TextureLoader().load(HIKC_GANTRY_URI.col);
+  vTex.colorSpace = THREE.SRGBColorSpace;
+  const vMat = new THREE.MeshStandardMaterial({ map: vTex, roughness: 0.52 });
   for (const zz of [0.73, -0.73]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 9.6), vMat);
-    f.position.set(colX, 6.6, zz);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 11.2), vMat);
+    f.position.set(colX, colH / 2 + 1.4, zz);
     if (zz < 0) f.rotation.y = Math.PI;
     grp.add(f);
   }
 
-  // 基座文字
-  const { c: bc, x: bg } = cv(512, 256);
-  bg.fillStyle = '#1b3a6b'; bg.fillRect(0, 0, 512, 256);
-  bg.fillStyle = '#f2c200'; bg.fillRect(0, 196, 512, 16);
-  bg.fillStyle = '#ffffff'; bg.font = 'bold 96px sans-serif';
-  bg.textAlign = 'center'; bg.textBaseline = 'middle';
-  bg.fillText('HIKC', 256, 108);
-  const bMat = new THREE.MeshStandardMaterial({ map: tex(bc, 1, 1, 8), roughness: 0.6 });
+  // 基座文字（实拍同款：蓝底 孝傲江湖 + 官方 HIKC Logo）
+  const bTex = new THREE.TextureLoader().load(HIKC_GANTRY_URI.base);
+  bTex.colorSpace = THREE.SRGBColorSpace;
+  const bMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.58 });
   for (const zz of [1.21, -1.21]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), bMat);
-    f.position.set(colX, 0.8, zz);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 1.48), bMat);
+    f.position.set(colX, 0.75, zz);
     if (zz < 0) f.rotation.y = Math.PI;
     grp.add(f);
   }
 
-  // 水平横梁（深蓝底 + 黄斜纹 + 白字）
+  // 水平横梁（实拍同款：深海蓝 + 香槟金斜纹 + CAMF + 官方 HIKC Logo）
   const beamW = Math.abs(beamEndX - colX) - 0.7;
   const beamCX = (colX + beamEndX) / 2;
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(beamW, 0.85, 0.62), blue);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(beamW, 0.90, 0.62), blue);
   beam.position.set(beamCX, beamY, 0);
   beam.castShadow = true;
   grp.add(beam);
 
-  const { c: hc, x: hg } = cv(2048, 150);
-  hg.fillStyle = '#12294f'; hg.fillRect(0, 0, 2048, 150);
-  hg.save();
-  hg.beginPath(); hg.rect(0, 0, 2048, 150); hg.clip();
-  hg.fillStyle = '#f2c200';
-  for (let i = -10; i < 34; i++) {
-    hg.save();
-    hg.translate(i * 78, 0);
-    hg.transform(1, 0, -0.55, 1, 0, 0);
-    hg.fillRect(0, 0, 26, 150);
-    hg.restore();
-  }
-  hg.restore();
-  hg.fillStyle = 'rgba(18,41,79,.86)';
-  hg.fillRect(300, 10, 1450, 130);
-  hg.fillStyle = '#ffffff';
-  hg.font = 'bold 86px sans-serif';
-  hg.textAlign = 'center'; hg.textBaseline = 'middle';
-  hg.fillText('HIKC', 430, 76);
-  hg.font = 'bold 44px sans-serif';
-  hg.fillText('湖北国际卡丁车赛车场', 900, 58);
-  hg.font = 'bold 22px sans-serif';
-  hg.fillStyle = '#f2c200';
-  hg.fillText('HUBEI INTERNATIONAL KARTING CIRCUIT', 900, 104);
-  const hMat = new THREE.MeshStandardMaterial({ map: tex(hc, 1, 1, 8), roughness: 0.55 });
+  const hTex = new THREE.TextureLoader().load(HIKC_GANTRY_URI.beam);
+  hTex.colorSpace = THREE.SRGBColorSpace;
+  const hMat = new THREE.MeshStandardMaterial({ map: hTex, roughness: 0.52 });
   for (const zz of [0.33, -0.33]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(beamW, 0.78), hMat);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(beamW, 0.88), hMat);
     f.position.set(beamCX, beamY, zz);
     if (zz < 0) f.rotation.y = Math.PI;
     grp.add(f);
   }
+  // 实拍横梁下方左偏黑色 MYLAPS 计时屏
+  const led = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 0.28), dark);
+  led.position.set(colX - 4.2, beamY - 1.05, 0);
+  led.castShadow = true;
+  grp.add(led);
 
   // 悬挑桁架：柱顶 → 横梁末端，两根斜杆 + 竖撑
   const topY = colH + 1.0;

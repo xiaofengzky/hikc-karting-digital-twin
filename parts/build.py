@@ -6,6 +6,7 @@ ORDER = [
     'p1_head.html',
     'p2_util.js',
     '../tools/track_data.js',
+    '../tools/gantry_logos.js',
     'p2b_state.js',
     'p3_scene.js',
     'p4_track.js',
