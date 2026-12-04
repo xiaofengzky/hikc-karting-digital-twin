@@ -230,7 +230,7 @@ function buildStartGantry() {
   const dark = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.55, metalness: 0.35 });
 
   const colX = hw + 2.4;          // 立柱在赛道左侧
-  const beamEndX = -(hw + 1.6);   // 横梁自左向右悬挑
+  const beamEndX = -(hw - 0.1);   // 横梁自左向右悬挑至赛道右沿
   const beamY = 8.2;
 
   // 基座
@@ -267,10 +267,12 @@ function buildStartGantry() {
     grp.add(f);
   }
 
-  // 水平横梁（实拍同款：深海蓝 + 香槟金斜纹 + CAMF + 官方 HIKC Logo）
-  const beamW = Math.abs(beamEndX - colX) - 0.7;
-  const beamCX = (colX + beamEndX) / 2;
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(beamW, 0.90, 0.62), blue);
+  // 水平横梁（实拍同款：深海蓝 + 香槟金斜纹 + CAMF + 官方 HIKC Logo，1:1 比例不压扁）
+  const beamLeftX = colX - 0.5;
+  const beamW = beamLeftX - beamEndX;
+  const beamCX = (beamLeftX + beamEndX) / 2;
+  const beamH = 1.20;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(beamW, beamH, 0.62), blue);
   beam.position.set(beamCX, beamY, 0);
   beam.castShadow = true;
   grp.add(beam);
@@ -279,24 +281,25 @@ function buildStartGantry() {
   hTex.colorSpace = THREE.SRGBColorSpace;
   const hMat = new THREE.MeshStandardMaterial({ map: hTex, roughness: 0.52 });
   for (const zz of [0.33, -0.33]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(beamW, 0.88), hMat);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(beamW, beamH - 0.02), hMat);
     f.position.set(beamCX, beamY, zz);
     if (zz < 0) f.rotation.y = Math.PI;
     grp.add(f);
   }
   // 实拍横梁下方左偏黑色 MYLAPS 计时屏
   const led = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 0.28), dark);
-  led.position.set(colX - 4.2, beamY - 1.05, 0);
+  led.position.set(beamLeftX - 3.9, beamY - 1.20, 0);
   led.castShadow = true;
   grp.add(led);
 
-  // 悬挑桁架：柱顶 → 横梁末端，两根斜杆 + 竖撑
+  // 悬挑桁架：柱顶 → 横梁顶面，两根斜杆 + 竖撑
   const topY = colH + 1.0;
+  const beamTop = beamY + beamH / 2 - 0.06;
   for (const zz of [-0.42, 0.42]) {
-    const dx = beamEndX - colX, dy = beamY - topY;
+    const dx = beamEndX - colX, dy = beamTop - topY;
     const len = Math.hypot(dx, dy);
     const chord = new THREE.Mesh(new THREE.BoxGeometry(len, 0.26, 0.26), steel);
-    chord.position.set((colX + beamEndX) / 2, (topY + beamY) / 2, zz);
+    chord.position.set((colX + beamEndX) / 2, (topY + beamTop) / 2, zz);
     chord.rotation.z = Math.atan2(dy, dx);
     chord.castShadow = true;
     grp.add(chord);
@@ -304,21 +307,21 @@ function buildStartGantry() {
   for (let i = 1; i <= 5; i++) {
     const k = i / 6;
     const x = colX + (beamEndX - colX) * k;
-    const yTop = topY + (beamY - topY) * k;
-    const h = yTop - beamY;
+    const yTop = topY + (beamTop - topY) * k;
+    const h = yTop - beamTop;
     if (h < 0.2) continue;
     const v = new THREE.Mesh(new THREE.BoxGeometry(0.14, h, 0.14), steel);
-    v.position.set(x, (yTop + beamY) / 2, 0);
+    v.position.set(x, (yTop + beamTop) / 2, 0);
     grp.add(v);
   }
 
-  // 梁下计时盒 + 发车灯
-  // 横梁底面 = beamY - 0.425，盒子紧贴其下（无悬空）
-  const beamBottom = beamY - 0.425;
+  // 梁下计时盒 + 发车灯（紧贴新高度横梁底面，无穿模无悬空）
+  const beamBottom = beamY - beamH / 2;
   const boxH = 0.72;
   const boxCY = beamBottom - boxH / 2;
+  const boxCX = beamCX - 0.6;
   const box = new THREE.Mesh(new THREE.BoxGeometry(2.5, boxH, 0.6), dark);
-  box.position.set(beamCX + 1.0, boxCY, 0);
+  box.position.set(boxCX, boxCY, 0);
   box.castShadow = true;
   grp.add(box);
   // 5 颗发车倒计时红灯（与实拍/AC Mod 一致）
@@ -327,7 +330,7 @@ function buildStartGantry() {
   for (let i = 0; i < 5; i++) {
     for (const zz of [0.33, -0.33]) {
       const l = new THREE.Mesh(lampGeo, lampMat);
-      l.position.set(beamCX - 0.04 + i * 0.52, boxCY, zz);
+      l.position.set(boxCX - 1.04 + i * 0.52, boxCY, zz);
       grp.add(l);
     }
   }
