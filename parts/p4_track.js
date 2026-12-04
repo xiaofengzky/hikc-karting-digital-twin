@@ -135,9 +135,9 @@ function terrainHeight(x, z) {
   // 入口支路走廊（自主干道向西接入场地）
   const spurCorr = (1 - smoothstep(18, 32, Math.abs(z - 180))) * (1 - smoothstep(90, 112, Math.abs(x - 138)));
   h = lerp(h, -0.95, spurCorr);
-  // 维修区水泥地平台（P 房前，略低于倾斜主直道北边沿防止穿模）
-  const pudZ = smoothstep(70, 78, z) * (1 - smoothstep(110, 122, z));
-  const pudX = smoothstep(-94, -82, x) * (1 - smoothstep(46, 56, x));
+  // 维修区水泥广场 + 木质休息台 + 内部车道 + 三层白色综合休息楼区域统一平整（防草地穿模）
+  const pudZ = smoothstep(70, 78, z) * (1 - smoothstep(148, 162, z));
+  const pudX = smoothstep(-94, -82, x) * (1 - smoothstep(50, 62, x));
   h = lerp(h, 0.52, pudZ * pudX);
   // 停车场平台
   const parkCorr = (1 - smoothstep(30, 44, Math.abs(z - 180))) * (1 - smoothstep(50, 64, Math.abs(x - 52)));

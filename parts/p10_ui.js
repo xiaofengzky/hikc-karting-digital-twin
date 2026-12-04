@@ -9,16 +9,20 @@ function buildTags() {
   const t1 = trackAt(C[0].s + 30);
   const gp = trackAt(2);
   const gpos = gp.p.clone().addScaledVector(gp.nrm, (gp.hw + 49));
-  const pp = trackAt(34);
-  const ppos = pp.p.clone().addScaledVector(pp.nrm, pp.hw + 49);
-  const ep = trackAt(20);
-  const epos = ep.p.clone().addScaledVector(ep.nrm, -(ep.hw + 34));
+  const pp = trackAt(24);
+  const ppos = pp.p.clone().addScaledVector(pp.nrm, pp.hw + 28);
+  const cpos = pp.p.clone().addScaledVector(pp.nrm, pp.hw + 60);
 
   const defs = [
     {
-      pos: ppos, name: 'P 房 · 维修区', en: 'PIT BUILDING · 8 BAYS', y: 9,
-      desc: '8 个车队车库单元，二层是观景平台与售票区，玻璃栏板正对主直道；P 房与赛道之间是水泥停车区。',
-      rows: [['车库', '8 间'], ['二层', '观景 + 售票'], ['前方', '水泥停车区']]
+      pos: ppos, name: 'P 房 · 维修区', en: 'PIT BUILDING · 5+3 BAYS', y: 9.5,
+      desc: '深灰两层外斜挑檐 P 房：5 跨宽大车库 + 西侧绿顶附楼，东侧外置钢梯直达三楼屋顶露台、西侧钢梯上二楼，屋顶环绕透明玻璃栏杆。',
+      rows: [['主车库', '5 跨 + 西附楼'], ['双钢梯', '东上三楼 / 西上二楼'], ['观赛层', '二层幕墙 + 屋顶平台']]
+    },
+    {
+      pos: cpos, name: '综合休息楼', en: '3F CLUBHOUSE & REST DECK', y: 12.5,
+      desc: '三层白色现代悬挑休息综合楼，底层东西架空柱廊、二三层全景玻璃观赛阳台、西侧格栅天台与屋顶消防水箱；南侧配防腐木观景平台与石笼坐凳。',
+      rows: [['建筑层数', '3 层现代悬挑'], ['观景露台', '东大露台 + 西格栅天台'], ['室外休息区', '防腐木平台 + 石笼凳']]
     }
   ];
 

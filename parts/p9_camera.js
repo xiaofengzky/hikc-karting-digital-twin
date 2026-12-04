@@ -158,9 +158,11 @@ function presetView(name) {
       return view([p.x, 7.8, p.z], [t1.p.x, 0.6, t1.p.z]);
     }
     case 'pit': {
-      const t0 = trackAt(30), t1 = trackAt(66);
-      const p = t0.p.clone().addScaledVector(t0.nrm, (t0.hw + 14));
-      return view([p.x, 3.4, p.z], [t1.p.x, 0.9, t1.p.z]);
+      // 实拍图 5 同款航拍视角：一览斜框 P 房、东侧三楼钢梯、西侧二楼钢梯与后方三层白色综合休息楼
+      const t0 = trackAt(58), t1 = trackAt(18);
+      const p = t0.p.clone().addScaledVector(t0.nrm, t0.hw + 9.5);
+      const l = t1.p.clone().addScaledVector(t1.nrm, t1.hw + 26.0);
+      return view([p.x, p.y + 10.5, p.z], [l.x, l.y + 4.5, l.z]);
     }
     case 'lake': {
       const t = trackAt(150);
